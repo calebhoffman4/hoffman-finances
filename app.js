@@ -605,21 +605,22 @@ function renderCards() {
     '<div class="cc-owed">' + esc(fmtMoney(state.totalOwedCards)) + "</div></div>";
 
   state.cards.forEach(function (c) {
+    let feeText;
+    if (c.yearlyFee != null) {
+      const bits = [fmtMoney(c.yearlyFee) + "/yr"];
+      const nf = fmtFeeDate(c.nextFeeRaw);
+      if (nf) bits.push("next " + nf);
+      feeText = bits.join(" · ");
+    } else {
+      feeText = "No Annual Fee";
+    }
     html += '<div class="card credit-card"><div class="cc-name">' + esc(c.name) + "</div>" +
       '<div class="cc-sub">' + esc([c.holder, c.bank, c.last4 ? "ends in " + c.last4 : ""].filter(Boolean).join(" · ")) + "</div>" +
-      '<div class="cc-grid">' +
-      ccRow("Balance owed", fmtMoney(c.owed)) +
-      ccRow("Last statement", fmtMoney(c.statement)) +
-      ccRow("Minimum due", fmtMoney(c.minDue)) +
-      ccRow("Due date", fmtDueDate(c.dueDate)) +
-      ccRow("Credit limit", fmtMoney(c.limit));
-    const feeBits = [];
-    if (c.yearlyFee != null) feeBits.push(fmtMoney(c.yearlyFee) + "/yr");
-    const nf = fmtFeeDate(c.nextFeeRaw);
-    if (nf) feeBits.push("next " + nf);
-    if (c.monthsUntilFee) feeBits.push(c.monthsUntilFee + " mo away");
-    if (feeBits.length) html += ccRow("Yearly fee", feeBits.join(" · "));
-    html += "</div></div>";
+      '<div class="cc-lines">' +
+      ccRow("Balance owed", fmtMoney(c.owed), "big") +
+      (c.dueDate ? ccRow("Due date", fmtDueDate(c.dueDate)) : "") +
+      ccRow("Yearly fee", feeText) +
+      "</div></div>";
   });
 
   if (state.closedCards.length) {
@@ -633,9 +634,9 @@ function renderCards() {
   $("view-cards").innerHTML = html;
 }
 
-function ccRow(label, value) {
+function ccRow(label, value, cls) {
   return '<div class="row"><span class="lbl">' + esc(label) +
-    '</span><span class="val">' + esc(value) + "</span></div>";
+    '</span><span class="val' + (cls ? " " + cls : "") + '">' + esc(value) + "</span></div>";
 }
 
 /* ---------------- Budget view ---------------- */

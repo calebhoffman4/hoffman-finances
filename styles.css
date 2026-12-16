@@ -347,15 +347,17 @@ main {
 .credit-card { margin-bottom: 14px; }
 .credit-card .cc-name { font-weight: 700; font-size: 1.02rem; }
 .credit-card .cc-sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; }
-.cc-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px 14px;
-  font-size: 0.9rem;
+.cc-lines { margin-top: 4px; }
+.cc-lines .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 0.94rem;
 }
-.cc-grid .row { display: flex; justify-content: space-between; gap: 8px; }
-.cc-grid .lbl { color: var(--muted); }
-.cc-grid .val { font-weight: 600; white-space: nowrap; }
+.cc-lines .lbl { color: var(--muted); }
+.cc-lines .val { font-weight: 600; text-align: right; }
+.cc-lines .val.big { font-size: 1.2rem; font-weight: 800; }
 .cc-owed { font-size: 1.25rem; font-weight: 800; }
 
 /* ---------- report ---------- */
