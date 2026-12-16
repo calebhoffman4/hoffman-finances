@@ -606,7 +606,7 @@ function renderCards() {
 
   state.cards.forEach(function (c) {
     let feeText;
-    if (c.yearlyFee != null) {
+    if (c.yearlyFee != null && c.yearlyFee > 0) {
       const bits = [fmtMoney(c.yearlyFee) + "/yr"];
       const nf = fmtFeeDate(c.nextFeeRaw);
       if (nf) bits.push("next " + nf);
