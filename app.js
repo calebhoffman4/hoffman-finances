@@ -453,6 +453,37 @@ function renderAll() {
 }
 
 /* ---------------- Dashboard view ---------------- */
+const PIE_COLORS = ["#3b82f6", "#2fbf71", "#f5b544", "#e56060", "#9b7bea",
+  "#3ec6d8", "#ef7fb0", "#8a97a5", "#c2cf3d"];
+
+function pieSlicePath(cx, cy, r, startAngle, endAngle) {
+  const x1 = cx + r * Math.cos(startAngle), y1 = cy + r * Math.sin(startAngle);
+  const x2 = cx + r * Math.cos(endAngle), y2 = cy + r * Math.sin(endAngle);
+  const large = (endAngle - startAngle) > Math.PI ? 1 : 0;
+  return "M" + cx + "," + cy + " L" + x1.toFixed(2) + "," + y1.toFixed(2) +
+    " A" + r + "," + r + " 0 " + large + " 1 " + x2.toFixed(2) + "," + y2.toFixed(2) + " Z";
+}
+
+function pieChartSVG(entries) {
+  const positive = entries.filter(e => e.spent > 0);
+  const total = positive.reduce((s, e) => s + e.spent, 0);
+  if (!(total > 0)) return "";
+  const colorOf = e => PIE_COLORS[entries.indexOf(e) % PIE_COLORS.length];
+  if (positive.length === 1) {
+    return '<svg viewBox="0 0 200 200" role="img" aria-label="Spending pie chart">' +
+      '<circle cx="100" cy="100" r="90" fill="' + colorOf(positive[0]) + '"/></svg>';
+  }
+  let angle = -Math.PI / 2;
+  let paths = "";
+  positive.forEach(e => {
+    const sweep = (e.spent / total) * Math.PI * 2;
+    paths += '<path d="' + pieSlicePath(100, 100, 90, angle, angle + sweep) +
+      '" fill="' + colorOf(e) + '" stroke="#1a222c" stroke-width="2"/>';
+    angle += sweep;
+  });
+  return '<svg viewBox="0 0 200 200" role="img" aria-label="Spending pie chart">' + paths + "</svg>";
+}
+
 function renderDashboard() {
   const rows = state.dashboard;
   const subtitle = cell(rows, 1, 0);
@@ -474,20 +505,29 @@ function renderDashboard() {
     "</div></div>";
 
   // Spending breakdown, rows 12–20 (0-based 11..19).
-  let breakdown = "";
+  const bdEntries = [];
   for (let r = 11; r <= 19; r++) {
     const cat = cell(rows, r, 0).trim();
     if (!cat) continue;
-    const spent = parseMoney(cell(rows, r, 1)) || 0;
-    const share = parsePercent(cell(rows, r, 2));
-    breakdown += '<div class="breakdown-row"><div class="breakdown-head"><span>' +
-      esc(cat) + '</span><span class="amt">' + esc(fmtMoney(spent)) +
-      (share ? " · " + esc(String(Math.round(share))) + "%" : "") +
-      '</span></div><div class="bar-track"><div class="bar-fill" style="width:' +
-      Math.max(2, Math.min(100, share)) + '%"></div></div></div>';
+    bdEntries.push({
+      cat: cat,
+      spent: parseMoney(cell(rows, r, 1)) || 0,
+      share: parsePercent(cell(rows, r, 2)),
+    });
   }
+  let breakdown = "";
+  bdEntries.forEach((e, i) => {
+    breakdown += '<div class="breakdown-row"><div class="breakdown-head"><span>' +
+      '<span class="dot" style="background:' + PIE_COLORS[i % PIE_COLORS.length] + '"></span>' +
+      esc(e.cat) + '</span><span class="amt">' + esc(fmtMoney(e.spent)) +
+      (e.share ? " · " + esc(String(Math.round(e.share))) + "%" : "") +
+      '</span></div><div class="bar-track"><div class="bar-fill" style="width:' +
+      Math.max(2, Math.min(100, e.share)) + '%"></div></div></div>';
+  });
   if (breakdown) {
+    const pie = pieChartSVG(bdEntries);
     html += '<div class="card"><h3 class="section-title">Where the money went</h3>' +
+      (pie ? '<div class="pie-wrap">' + pie + "</div>" : "") +
       breakdown + "</div>";
   }
 

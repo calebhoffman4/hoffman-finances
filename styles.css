@@ -1,19 +1,20 @@
 /* Hoffman Finances — mobile-first, system fonts, no frameworks. */
 
 :root {
-  --accent: #2563eb;
-  --accent-dark: #1d4ed8;
-  --bg: #f4f6f8;
-  --card-bg: #ffffff;
-  --text: #17202a;
-  --muted: #6b7684;
-  --border: #e3e8ee;
-  --green: #1e9e62;
-  --red: #d64545;
-  --blue: #2563eb;
-  --amber-bg: #fff7e0;
-  --amber-border: #e8c860;
+  --accent: #3b82f6;
+  --accent-dark: #2563eb;
+  --bg: #0f141a;
+  --card-bg: #1a222c;
+  --text: #e8edf2;
+  --muted: #94a3b3;
+  --border: #2c3844;
+  --green: #2fbf71;
+  --red: #e56060;
+  --blue: #3b82f6;
+  --amber-bg: #3a2f14;
+  --amber-border: #8a6d2f;
   --radius: 14px;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -100,7 +101,7 @@ main {
   font-size: 0.9rem;
   cursor: pointer;
 }
-.btn:active { background: #eef2f7; }
+.btn:active { background: #232f3b; }
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -151,6 +152,14 @@ main {
 .section-sub { color: var(--muted); font-size: 0.88rem; margin: -6px 0 10px; }
 
 .breakdown-row { margin-bottom: 10px; }
+.pie-wrap { max-width: 250px; margin: 2px auto 14px; }
+.pie-wrap svg { display: block; width: 100%; height: auto; }
+.dot {
+  display: inline-block;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
 .breakdown-row:last-child { margin-bottom: 0; }
 .breakdown-head {
   display: flex;
@@ -161,7 +170,7 @@ main {
 .breakdown-head .amt { font-weight: 600; white-space: nowrap; }
 .bar-track {
   height: 8px;
-  background: #edf1f5;
+  background: #26313d;
   border-radius: 99px;
   margin-top: 4px;
   overflow: hidden;
@@ -229,7 +238,7 @@ main {
 .pace-track {
   position: relative;
   height: 12px;
-  background: #edf1f5;
+  background: #26313d;
   border-radius: 99px;
   margin-top: 6px;
 }
@@ -250,7 +259,7 @@ main {
   margin-left: -2px;
   background: var(--blue);
   border-radius: 2px;
-  box-shadow: 0 0 0 1.5px #fff;
+  box-shadow: 0 0 0 1.5px var(--card-bg);
 }
 .pace-caption { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
 
@@ -408,7 +417,7 @@ main {
 .picker-btn {
   appearance: none;
   border: 1px solid var(--border);
-  background: #f8fafc;
+  background: #212c38;
   border-radius: 10px;
   padding: 12px 8px;
   font-size: 0.92rem;
@@ -416,6 +425,6 @@ main {
   cursor: pointer;
   text-align: center;
 }
-.picker-btn:active { background: #e8effc; border-color: var(--accent); }
+.picker-btn:active { background: #26364a; border-color: var(--accent); }
 .picker-btn.uncat { grid-column: 1 / -1; background: var(--amber-bg); border-color: var(--amber-border); }
 .picker-status { color: var(--muted); font-size: 0.88rem; min-height: 1.2em; }
