@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Hoffman Finances</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0f141a">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f5f0">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141814">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -79,10 +83,12 @@
   <!-- App -->
   <section id="app-screen" class="screen hidden">
     <nav class="tab-bar" id="tab-bar">
-      <button class="tab-btn active" data-view="dashboard">Dashboard</button>
-      <button class="tab-btn" data-view="budget">Budget</button>
-      <button class="tab-btn" data-view="cards">Cards</button>
-      <button class="tab-btn" data-view="report">Report</button>
+      <div class="tab-bar-inner">
+        <button class="tab-btn active" data-view="dashboard">Home</button>
+        <button class="tab-btn" data-view="budget">Budget</button>
+        <button class="tab-btn" data-view="cards">Cards</button>
+        <button class="tab-btn" data-view="report">Report</button>
+      </div>
     </nav>
 
     <div id="view-dashboard" class="view"></div>
@@ -90,22 +96,9 @@
     <div id="view-cards" class="view hidden"></div>
     <div id="view-report" class="view hidden"></div>
 
-    <p class="footnote">Totals refresh from the bank every morning.</p>
+    <p class="footnote">Numbers mirror the Hoffman Family Finances sheet · updated every morning</p>
   </section>
 </main>
-
-<!-- Category picker modal -->
-<div id="picker-overlay" class="overlay hidden">
-  <div class="picker-sheet">
-    <div class="picker-header">
-      <span id="picker-title">Pick a category</span>
-      <button id="picker-close" class="btn btn-small">Cancel</button>
-    </div>
-    <div id="picker-context" class="picker-context"></div>
-    <div id="picker-list" class="picker-list"></div>
-    <p id="picker-status" class="picker-status"></p>
-  </div>
-</div>
 
 <script src="app.js"></script>
 </body>

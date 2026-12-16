@@ -453,8 +453,9 @@ function renderAll() {
 }
 
 /* ---------------- Dashboard view ---------------- */
-const PIE_COLORS = ["#3b82f6", "#2fbf71", "#f5b544", "#e56060", "#9b7bea",
-  "#3ec6d8", "#ef7fb0", "#8a97a5", "#c2cf3d"];
+const PIE_COLORS = ["#2f7d5b", "#8fc1a9", "#f2c572", "#e08e79", "#7aa5c4",
+  "#a58fc4", "#d98cb3", "#94a187", "#c9b458"];
+const PIE_OTHER = "#b9beb4";
 
 function pieSlicePath(cx, cy, r, startAngle, endAngle) {
   const x1 = cx + r * Math.cos(startAngle), y1 = cy + r * Math.sin(startAngle);
@@ -468,7 +469,7 @@ function pieChartSVG(entries) {
   const positive = entries.filter(e => e.spent > 0);
   const total = positive.reduce((s, e) => s + e.spent, 0);
   if (!(total > 0)) return "";
-  const colorOf = e => PIE_COLORS[entries.indexOf(e) % PIE_COLORS.length];
+  const colorOf = e => e.cat === "Other" ? PIE_OTHER : PIE_COLORS[entries.indexOf(e) % PIE_COLORS.length];
   if (positive.length === 1) {
     return '<svg viewBox="0 0 200 200" role="img" aria-label="Spending pie chart">' +
       '<circle cx="100" cy="100" r="90" fill="' + colorOf(positive[0]) + '"/></svg>';
@@ -478,7 +479,7 @@ function pieChartSVG(entries) {
   positive.forEach(e => {
     const sweep = (e.spent / total) * Math.PI * 2;
     paths += '<path d="' + pieSlicePath(100, 100, 90, angle, angle + sweep) +
-      '" fill="' + colorOf(e) + '" stroke="#1a222c" stroke-width="2"/>';
+      '" fill="' + colorOf(e) + '" style="stroke: var(--surface)" stroke-width="2"/>';
     angle += sweep;
   });
   return '<svg viewBox="0 0 200 200" role="img" aria-label="Spending pie chart">' + paths + "</svg>";
@@ -494,17 +495,18 @@ function renderDashboard() {
   const flag = cell(rows, 31, 0).trim();
 
   let html = "";
-  html += "<h2 style='margin:4px 0 0'>" + esc(state.monthLabel) + "</h2>";
-  if (subtitle) html += '<p class="dash-subtitle">' + esc(subtitle) + "</p>";
 
-  html += '<div class="card"><div class="score-block">' +
+  // Score hero — sits on the page background, like the app.
+  html += '<div class="score-hero">' +
     '<div class="score-label">' + esc(scoreLabel) + "</div>" +
     '<div class="score-number">' + esc(score || "—") + "</div>" +
     (scoreNote ? '<div class="score-note">' + esc(scoreNote) + "</div>" : "") +
-    '<div class="cards-line">Cards: ' + esc(fmtMoney(state.totalOwedCards)) + " owed</div>" +
-    "</div></div>";
+    (subtitle ? '<div class="score-asof">' + esc(subtitle) + "</div>" : "") +
+    "</div>";
 
-  // Spending breakdown, rows 12–20 (0-based 11..19).
+  html += '<div class="pill-strip">Cards: ' + esc(fmtMoney(state.totalOwedCards)) + " owed</div>";
+
+  // Spending breakdown, rows 12–20 (0-based 11..19): pie + legend, no bars.
   const bdEntries = [];
   for (let r = 11; r <= 19; r++) {
     const cat = cell(rows, r, 0).trim();
@@ -515,20 +517,23 @@ function renderDashboard() {
       share: parsePercent(cell(rows, r, 2)),
     });
   }
-  let breakdown = "";
-  bdEntries.forEach((e, i) => {
-    breakdown += '<div class="breakdown-row"><div class="breakdown-head"><span>' +
-      '<span class="dot" style="background:' + PIE_COLORS[i % PIE_COLORS.length] + '"></span>' +
-      esc(e.cat) + '</span><span class="amt">' + esc(fmtMoney(e.spent)) +
-      (e.share ? " · " + esc(String(Math.round(e.share))) + "%" : "") +
-      '</span></div><div class="bar-track"><div class="bar-fill" style="width:' +
-      Math.max(2, Math.min(100, e.share)) + '%"></div></div></div>';
-  });
-  if (breakdown) {
+  if (bdEntries.length) {
     const pie = pieChartSVG(bdEntries);
-    html += '<div class="card"><h3 class="section-title">Where the money went</h3>' +
+    const bdTotal = bdEntries.reduce((s, e) => s + Math.max(0, e.spent), 0);
+    let legend = "";
+    bdEntries.forEach((e, i) => {
+      const color = e.cat === "Other" ? PIE_OTHER : PIE_COLORS[i % PIE_COLORS.length];
+      legend += '<div class="legend-row"><span class="dot" style="background:' + color + '"></span>' +
+        '<span class="cat">' + esc(e.cat) + '</span>' +
+        (e.share ? '<span class="share">' + esc(String(Math.round(e.share))) + "%</span>" : "") +
+        '<span class="amt">' + esc(fmtMoney(e.spent)) + "</span></div>";
+    });
+    html += '<div class="section-head"><h3 class="section-title">Spending by category</h3>' +
+      '<p class="section-sub">Where this month\'s money went</p></div>' +
+      '<div class="card">' +
       (pie ? '<div class="pie-wrap">' + pie + "</div>" : "") +
-      breakdown + "</div>";
+      (bdTotal > 0 ? '<div class="pie-caption">' + esc(fmtMoney(bdTotal)) + " spent so far this month</div>" : "") +
+      legend + "</div>";
   }
 
   // Coming up, rows 24–28 (0-based 23..27).
@@ -538,30 +543,30 @@ function renderDashboard() {
     if (!what) continue;
     const due = cell(rows, r, 1).trim();
     const amt = parseMoney(cell(rows, r, 2));
-    coming += "<li><span>" + esc(what) + '</span><span class="when">' +
-      esc(fmtDueDate(due)) + '</span><span class="amt">' + esc(fmtMoney(amt)) + "</span></li>";
+    coming += '<li><span class="cu-date">' + esc(fmtDueDate(due)) + '</span>' +
+      '<span class="cu-what">' + esc(what) + '</span>' +
+      '<span class="amt">' + esc(fmtMoney(amt)) + "</span></li>";
   }
   if (coming) {
-    html += '<div class="card"><h3 class="section-title">Coming up in the next 30 days</h3>' +
-      '<ul class="simple-list">' + coming + "</ul></div>";
+    html += '<div class="section-head"><h3 class="section-title">Coming up in the next 30 days</h3></div>' +
+      '<div class="card list-card"><ul class="simple-list">' + coming + "</ul></div>";
   }
 
-  // Grove line.
+  // Grove line as a pill strip.
   if (groveLine) {
-    html += '<div class="card"><p style="margin:0">' + esc(groveLine) + "</p></div>";
+    html += '<div class="pill-strip">' + esc(groveLine) + "</div>";
   }
 
-  // Suggestions: flag (A32) first as a warning, then A33:A37.
-  let sugg = "";
+  // Suggestions: flag as a warning panel, tips as their own cards.
+  let suggCards = "";
   for (let r = 32; r <= 36; r++) {
     const s = cell(rows, r, 0).trim();
-    if (s) sugg += "<li>" + esc(s) + "</li>";
+    if (s) suggCards += '<div class="card sugg-card">' + esc(s) + "</div>";
   }
-  if (flag || sugg) {
-    html += '<div class="card"><h3 class="section-title">Suggestions for you</h3>';
-    if (flag) html += '<div class="flag-line">' + esc(flag) + "</div>";
-    if (sugg) html += '<ul class="suggestion-list">' + sugg + "</ul>";
-    html += "</div>";
+  if (flag || suggCards) {
+    html += '<div class="section-head"><h3 class="section-title">Suggestions for you</h3></div>';
+    if (flag) html += '<div class="warn-panel">' + esc(flag) + "</div>";
+    html += suggCards;
   }
 
   // Big one-off purchases, rows 41–46 (0-based 40..45).
@@ -572,28 +577,30 @@ function renderDashboard() {
     const when = cell(rows, r, 1).trim();
     const amt = parseMoney(cell(rows, r, 2));
     const cat = cell(rows, r, 3).trim();
-    big += "<li><span>" + esc(what) +
-      (cat ? ' <span class="when">(' + esc(cat) + ")</span>" : "") +
-      '</span><span class="when">' + esc(fmtDate(when)) +
-      '</span><span class="amt">' + esc(fmtMoney(amt)) + "</span></li>";
+    big += '<li><span class="big-main"><span class="big-name">' + esc(what) + "</span>" +
+      '<span class="big-date">' + (cat ? " · " : "") + esc(cat) +
+      (when ? " · " + esc(fmtDate(when)) : "") + '</span></span>' +
+      '<span class="big-amt">' + esc(fmtMoney(amt)) + "</span></li>";
   }
   if (big) {
-    html += '<div class="card"><h3 class="section-title">Big one-off purchases ($200 and up)</h3>' +
-      '<ul class="simple-list">' + big + "</ul></div>";
+    html += '<div class="section-head"><h3 class="section-title">Big one-off purchases ($200 and up)</h3></div>' +
+      '<div class="card list-card"><ul class="simple-list">' + big + "</ul></div>";
   }
 
-  // Over budget, rows 50–54 (0-based 49..53).
+  // Over budget, rows 50–54 (0-based 49..53): red panel, like the app.
   let over = "";
   for (let r = 49; r <= 53; r++) {
     const what = cell(rows, r, 0).trim();
     if (!what) continue;
     const amt = parseMoney(cell(rows, r, 1));
-    over += "<li><span>" + esc(what) + '</span><span class="amt">' +
-      esc(fmtMoney(amt)) + " over</span></li>";
+    over += '<div class="over-row"><span class="over-name">' + esc(what) + '</span>' +
+      '<span class="over-amt">' + esc(fmtMoney(amt)) + " over</span></div>";
   }
+  html += '<div class="section-head"><h3 class="section-title">Over budget this month</h3></div>';
   if (over) {
-    html += '<div class="card"><h3 class="section-title">Over budget this month</h3>' +
-      '<ul class="simple-list">' + over + "</ul></div>";
+    html += '<div class="bad-panel">' + over + "</div>";
+  } else {
+    html += '<div class="good-panel">Nothing over budget. Nicely done.</div>';
   }
 
   $("view-dashboard").innerHTML = html;
@@ -601,9 +608,13 @@ function renderDashboard() {
 
 /* ---------------- Cards view ---------------- */
 function renderCards() {
-  let html = '<div class="card"><div class="section-sub" style="margin:0">Total owed on all cards</div>' +
-    '<div class="cc-owed">' + esc(fmtMoney(state.totalOwedCards)) + "</div></div>";
+  let html = '<div class="view-head"><h1>Credit cards</h1>' +
+    '<p class="sub">Balances and yearly fees, straight from the sheet.</p></div>';
 
+  html += '<div class="total-banner"><div class="tb-label">Total owed on all cards</div>' +
+    '<div class="tb-value">' + esc(fmtMoney(state.totalOwedCards)) + "</div></div>";
+
+  html += '<div class="cards-grid">';
   state.cards.forEach(function (c) {
     let feeText;
     if (c.yearlyFee != null && c.yearlyFee > 0) {
@@ -614,21 +625,26 @@ function renderCards() {
     } else {
       feeText = "No Annual Fee";
     }
-    html += '<div class="card credit-card"><div class="cc-name">' + esc(c.name) + "</div>" +
-      '<div class="cc-sub">' + esc([c.holder, c.bank, c.last4 ? "ends in " + c.last4 : ""].filter(Boolean).join(" · ")) + "</div>" +
+    const paidOff = !(c.owed > 0);
+    html += '<div class="card credit-card"><div class="cc-top"><div>' +
+      '<div class="cc-name">' + esc(c.name) + "</div>" +
+      '<div class="cc-sub">' + esc([c.holder, c.bank, c.last4 ? "ends in " + c.last4 : ""].filter(Boolean).join(" · ")) + "</div></div>" +
+      (paidOff ? '<span class="pill good">All paid</span>' : "") + "</div>" +
+      '<div class="cc-owed' + (paidOff ? " paid-off" : "") + '">' +
+      (paidOff ? "$0 owed" : esc(fmtMoney(c.owed)) + " owed") + "</div>" +
       '<div class="cc-lines">' +
-      ccRow("Balance owed", fmtMoney(c.owed), "big") +
-      (c.dueDate ? ccRow("Due date", fmtDueDate(c.dueDate)) : "") +
+      (c.dueDate ? ccRow("Payment due", fmtDueDate(c.dueDate)) : "") +
       ccRow("Yearly fee", feeText) +
       "</div></div>";
   });
+  html += "</div>";
 
   if (state.closedCards.length) {
-    html += '<div class="card"><h3 class="section-title">Closed cards</h3><ul class="simple-list">';
+    html += '<div class="section-head"><h3 class="section-title">Closed</h3></div>';
     state.closedCards.forEach(function (c) {
-      html += "<li><span>" + esc(c.name) + '</span><span class="when">' + esc(c.holder) + "</span></li>";
+      html += '<p class="closed-line">' + esc(c.name) +
+        (c.holder ? " · " + esc(c.holder) : "") + " — closed</p>";
     });
-    html += "</ul></div>";
   }
 
   $("view-cards").innerHTML = html;
@@ -640,6 +656,10 @@ function ccRow(label, value, cls) {
 }
 
 /* ---------------- Budget view ---------------- */
+/* Inline chip-picker state (the app's picker pattern, no modal). */
+let pickingRow = null;
+let movingRow = null;
+
 function renderBudget() {
   const totals = computeCategorySpent();
   const income = budgetFigure(4);       // row 5: regular income
@@ -647,17 +667,18 @@ function renderBudget() {
   const totalOut = budgetFigure(32);    // row 33: total money out
   const leftOver = budgetFigure(33);    // row 34: left over
 
-  let html = '<div class="card"><h3 class="section-title">This Month\'s Plan</h3>' +
-    '<div class="plan-summary">' +
-    '<div class="row"><span>Regular income</span><span class="amt">' + esc(fmtMoney(income)) + "</span></div>" +
-    '<div class="row"><span>Total money out</span><span class="amt">' + esc(fmtMoney(totalOut)) + "</span></div>" +
-    '<div class="row"><span>Extra money (not regular income)</span><span class="amt">' + esc(fmtMoney(extra)) + "</span></div>" +
-    '<div class="row"><span>Left over</span><span class="amt ' +
+  let html = '<div class="view-head"><h1>This month\'s plan</h1></div>';
+
+  html += '<div class="card list-card"><div class="plan-summary">' +
+    '<div class="row"><span class="lbl">Regular income</span><span class="amt">' + esc(fmtMoney(income)) + "</span></div>" +
+    '<div class="row"><span class="lbl">Total money out</span><span class="amt">' + esc(fmtMoney(totalOut)) + "</span></div>" +
+    '<div class="row"><span class="lbl">Extra money (not regular income)</span><span class="amt">' + esc(fmtMoney(extra)) + "</span></div>" +
+    '<div class="row"><span class="lbl">Left over</span><span class="amt ' +
     (leftOver < 0 ? "leftover-negative" : "leftover-positive") + '">' + esc(fmtMoney(leftOver)) + "</span></div>" +
     "</div></div>";
 
   // a. Pace-bar categories.
-  html += '<div class="card"><h3 class="section-title">Categories</h3>';
+  html += '<div class="card list-card">';
   PACE_CATEGORIES.forEach(function (cat) {
     html += paceRowHtml(cat, totals);
   });
@@ -668,8 +689,9 @@ function renderBudget() {
   BILL_CATEGORIES.forEach(function (cat) {
     if (effectiveSpent(cat, totals) !== 0) paidCount++;
   });
-  html += '<div class="card"><h3 class="section-title">Monthly bills</h3>' +
-    '<p class="section-sub">' + paidCount + " of " + BILL_CATEGORIES.length + " paid this month</p>";
+  html += '<div class="section-head"><h3 class="section-title">Monthly bills</h3>' +
+    '<p class="section-sub">' + paidCount + " of " + BILL_CATEGORIES.length + " paid this month</p></div>" +
+    '<div class="card list-card">';
   BILL_CATEGORIES.forEach(function (cat) {
     html += billRowHtml(cat, totals);
   });
@@ -677,7 +699,9 @@ function renderBudget() {
 
   // c. Needs a category.
   const needs = needsCategoryItems();
-  html += '<div class="card"><h3 class="section-title">Needs a category</h3>';
+  html += '<div class="section-head"><h3 class="section-title">Needs a category</h3>' +
+    '<p class="section-sub">Tap Pick a category, then tap where it belongs. It files straight into the sheet.</p></div>' +
+    '<div class="card list-card">';
   if (!needs.length) {
     html += '<p class="empty-note">Everything\'s filed. Nothing waiting.</p>';
   } else {
@@ -686,7 +710,8 @@ function renderBudget() {
         '<div class="need-name">' + esc(t.name || "(no name)") + "</div>" +
         '<div class="need-meta">' + esc(fmtDate(t.date)) + " · " + esc(accountLabel(t.account)) + "</div></div>" +
         '<div class="need-amt">' + amountHtml(t.amount) + "</div>" +
-        '<button class="btn btn-small" data-pick="' + t.row + '">Pick a category</button></div>';
+        '<button class="btn btn-accent" data-pick="' + t.row + '">Pick a category</button></div>';
+      if (pickingRow === t.row) html += chipCloudHtml(t, false);
     });
   }
   html += "</div>";
@@ -705,13 +730,21 @@ function renderBudget() {
       '</span><span class="when">' + esc(fmtDate(d)) +
       '</span><span class="amt">' + esc(fmtMoney(parseMoney(amtRaw))) + "</span></li>";
   }
-  html += '<div class="card"><h3 class="section-title">Grove reimbursements</h3>' +
-    '<div class="grove-total">Grove owes us ' + esc(fmtMoney(groveTotal)) + "</div>";
+  html += '<div class="section-head"><h3 class="section-title">Grove reimbursements</h3></div>' +
+    '<div class="card list-card"><div class="grove-total">Grove owes us ' + esc(fmtMoney(groveTotal)) + "</div>";
   if (groveItems) html += '<ul class="simple-list">' + groveItems + "</ul>";
   html += "</div>";
 
   $("view-budget").innerHTML = html;
   wireBudgetButtons();
+}
+
+function statusPill(cat, spent, budget, pace) {
+  if (cat === "Uncategorized") return '<span class="pill warn">Needs a category</span>';
+  if (cat === "Christmas" || budget == null) return '<span class="pill dim">No target</span>';
+  if (spent > budget) return '<span class="pill bad">Over budget</span>';
+  if (pace != null && spent > pace) return '<span class="pill warn">Behind</span>';
+  return '<span class="pill good">On track</span>';
 }
 
 function paceRowHtml(cat, totals) {
@@ -720,50 +753,44 @@ function paceRowHtml(cat, totals) {
   const budget = info.budget;
   const pace = info.pace;
 
-  let figures;
+  let bar;
   if (cat === "Christmas" || cat === "Uncategorized" || budget == null) {
-    figures = '<span class="spent">' + esc(fmtMoney(spent)) + "</span> spent";
-  } else {
-    figures = '<span class="spent">' + esc(fmtMoney(spent)) + "</span> of " + esc(fmtMoney(budget));
-  }
-
-  let bar = "";
-  if (cat === "Christmas" || cat === "Uncategorized") {
-    // No budget: a plain full-width-neutral bar scaled to what's spent.
-    bar = '<div class="pace-track"><div class="pace-fill neutral" style="width:' +
-      (spent > 0 ? 100 : 0) + '%"></div></div>';
+    bar = '<div class="pace-bars"><div class="bar-track tall"><div class="bar-fill ' +
+      (cat === "Uncategorized" ? "tone-warn" : "tone-accent") + '" style="width:' +
+      (spent > 0 ? 100 : 0) + '%"></div></div></div>';
   } else {
     const scale = Math.max(budget || 0, spent, pace || 0, 1);
+    const pacePct = Math.max(0, Math.min(100, (((pace != null ? pace : budget) || 0) / scale) * 100));
     const spentPct = Math.max(0, Math.min(100, (spent / scale) * 100));
-    const overPace = pace != null ? spent > pace : (budget != null && spent > budget);
-    bar = '<div class="pace-track"><div class="pace-fill ' + (overPace ? "over-pace" : "on-pace") +
-      '" style="width:' + spentPct + '%"></div>';
-    if (pace != null) {
-      bar += '<div class="pace-marker" style="left:' +
-        Math.max(0, Math.min(100, (pace / scale) * 100)) + '%"></div>';
-    }
-    bar += "</div>";
-    if (pace != null) {
-      bar += '<div class="pace-caption">Blue mark: pace target by today (' +
-        esc(fmtMoney(pace)) + ")</div>";
-    }
+    const overPace = pace != null ? spent > pace : spent > (budget || 0);
+    bar = '<div class="pace-bars">' +
+      '<div class="bar-track"><div class="bar-fill pace" style="width:' + pacePct + '%"></div></div>' +
+      '<div class="bar-track"><div class="bar-fill ' + (overPace ? "actual-over" : "actual-on") +
+      '" style="width:' + spentPct + '%"></div></div></div>';
   }
 
+  const caption = (cat === "Christmas" || cat === "Uncategorized" || budget == null)
+    ? '<span class="spent">' + esc(fmtMoney(spent)) + "</span> spent"
+    : '<span class="spent">' + esc(fmtMoney(spent)) + "</span> spent of " + esc(fmtMoney(budget));
+
   return '<div class="cat-row"><div class="cat-head"><span class="cat-name">' +
-    esc(cat) + '</span><span class="cat-figures">' + figures + "</span></div>" +
-    bar + purchasesHtml(cat) + "</div>";
+    esc(cat) + "</span>" + statusPill(cat, spent, budget, pace) + "</div>" +
+    bar + '<div class="cat-caption">' + caption + "</div>" +
+    purchasesHtml(cat) + "</div>";
 }
 
 function billRowHtml(cat, totals) {
   const info = state.budgetCats[cat] || { budget: null, spent: 0, pace: null };
   const spent = effectiveSpent(cat, totals);
   const paid = spent !== 0;
-  let figures = '<span class="spent">' + esc(fmtMoney(spent)) + "</span>";
-  if (info.budget != null) figures += " of " + esc(fmtMoney(info.budget));
-  return '<div class="bill-row"><div class="bill-check' + (paid ? " paid" : "") + '">' +
-    (paid ? "✓" : "") + '</div><div class="bill-name">' + esc(cat) + "</div>" +
-    '<div class="bill-figures">' + figures + "</div></div>" +
-    '<div style="padding-left:34px">' + purchasesHtml(cat) + "</div>";
+  const amt = info.budget != null ? info.budget : spent;
+  const sub = paid
+    ? esc(fmtMoney(spent)) + " paid"
+    : esc(fmtMoney(amt)) + " · not paid yet";
+  return '<div class="bill-row"><div class="bill-main"><div class="bill-name">' + esc(cat) + "</div>" +
+    '<div class="bill-sub' + (paid ? "" : " unpaid") + '">' + sub + "</div></div>" +
+    '<div class="bill-check' + (paid ? " paid" : "") + '">' + (paid ? "✓" : "") + "</div></div>" +
+    purchasesHtml(cat);
 }
 
 function purchasesHtml(cat) {
@@ -771,8 +798,10 @@ function purchasesHtml(cat) {
   const items = categoryPurchases(cat);
   if (!items.length) return "";
   const open = !!state.expandedCats[cat];
-  let html = '<button class="purchases-toggle" data-toggle="' + esc(cat) + '">' +
-    (open ? "Hide purchases" : "See purchases (" + items.length + ")") + "</button>";
+  let html = '<button class="btn btn-small purchases-toggle' + (open ? " open" : "") +
+    '" data-toggle="' + esc(cat) + '">' +
+    (open ? "Hide purchases" : "See purchases (" + items.length + ")") +
+    ' <span class="chev">▾</span></button>';
   if (open) {
     html += '<div class="purchases-list">';
     items.forEach(function (t) {
@@ -781,9 +810,24 @@ function purchasesHtml(cat) {
         '<div class="purchase-meta">' + esc(fmtDate(t.date)) + " · " + esc(accountLabel(t.account)) + "</div></div>" +
         '<div class="purchase-amt">' + amountHtml(t.amount) + "</div>" +
         '<button class="btn btn-small" data-move="' + t.row + '">Move</button></div>';
+      if (movingRow === t.row) html += chipCloudHtml(t, true);
     });
     html += "</div>";
   }
+  return html;
+}
+
+function chipCloudHtml(tx, isMove) {
+  let html = '<div class="chip-cloud">';
+  if (isMove) {
+    html += '<button class="chip" data-chip="Uncategorized" data-row="' + tx.row +
+      '" data-move="1">Needs a category</button>';
+  }
+  PICKER_CATEGORIES.forEach(function (cat) {
+    html += '<button class="chip" data-chip="' + esc(cat) + '" data-row="' + tx.row +
+      '" data-move="' + (isMove ? "1" : "0") + '">' + esc(cat) + "</button>";
+  });
+  html += '</div><div class="chip-status" id="chip-status-' + tx.row + '"></div>';
   return html;
 }
 
@@ -797,14 +841,25 @@ function wireBudgetButtons() {
   });
   document.querySelectorAll("[data-pick]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const t = findTx(parseInt(btn.getAttribute("data-pick"), 10));
-      if (t) openPicker(t, false);
+      const row = parseInt(btn.getAttribute("data-pick"), 10);
+      pickingRow = pickingRow === row ? null : row;
+      movingRow = null;
+      renderBudget();
     });
   });
   document.querySelectorAll("[data-move]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const t = findTx(parseInt(btn.getAttribute("data-move"), 10));
-      if (t) openPicker(t, true);
+      const row = parseInt(btn.getAttribute("data-move"), 10);
+      movingRow = movingRow === row ? null : row;
+      pickingRow = null;
+      renderBudget();
+    });
+  });
+  document.querySelectorAll("[data-chip]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const t = findTx(parseInt(btn.getAttribute("data-row"), 10));
+      if (t) applyCategoryChoice(t, btn.getAttribute("data-chip"),
+        btn.getAttribute("data-move") === "1");
     });
   });
 }
@@ -812,7 +867,6 @@ function wireBudgetButtons() {
 function findTx(rowNum) {
   return state.transactions.find(function (t) { return t.row === rowNum; }) || null;
 }
-
 /* ---------------- Report view ---------------- */
 function renderReport() {
   const rows = state.reportRows; // Budget!A65:X90; rows[0] is the header (sheet row 65)
@@ -824,11 +878,11 @@ function renderReport() {
   }
   if (!monthRows.length) {
     $("view-report").innerHTML =
-      '<div class="card"><h3 class="section-title">Monthly report</h3>' +
-      '<p class="empty-note">The first monthly report lands January 1, 2027, covering December 2026.</p></div>';
+      '<div class="view-head"><h1>Monthly report</h1></div>' +
+      '<div class="card"><p class="empty-note">The first monthly report lands January 1, 2027, covering December 2026.</p></div>';
     return;
   }
-  let html = '<div class="card"><h3 class="section-title">Monthly report</h3><div class="report-scroll">' +
+  let html = '<div class="view-head"><h1>Monthly report</h1></div><div class="card"><div class="report-scroll">' +
     '<table class="report-table"><thead><tr>';
   header.forEach(function (h) { html += "<th>" + esc(h) + "</th>"; });
   html += "</tr></thead><tbody>";
@@ -844,44 +898,10 @@ function renderReport() {
   $("view-report").innerHTML = html;
 }
 
-/* ---------------- category picker + writes ---------------- */
-let pickerTx = null;
-let pickerIsMove = false;
-
-function openPicker(tx, isMove) {
-  pickerTx = tx;
-  pickerIsMove = isMove;
-  $("picker-title").textContent = isMove ? "Move to a different category" : "Pick a category";
-  $("picker-context").textContent =
-    (tx.name || "(no name)") + " · " + fmtDate(tx.date) + " · " +
-    (tx.amount < 0 ? fmtMoney(Math.abs(tx.amount)) + " money back" : fmtMoney(tx.amount)) +
-    (isMove && tx.category ? " · currently in " + tx.category : "");
-  $("picker-status").textContent = "";
-
-  let html = "";
-  if (isMove) {
-    html += '<button class="picker-btn uncat" data-cat="Uncategorized">Needs a category</button>';
-  }
-  PICKER_CATEGORIES.forEach(function (cat) {
-    html += '<button class="picker-btn" data-cat="' + esc(cat) + '">' + esc(cat) + "</button>";
-  });
-  $("picker-list").innerHTML = html;
-  $("picker-overlay").classList.remove("hidden");
-
-  $("picker-list").querySelectorAll("[data-cat]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      applyCategoryChoice(tx, btn.getAttribute("data-cat"), isMove);
-    });
-  });
-}
-
-function closePicker() {
-  $("picker-overlay").classList.add("hidden");
-  pickerTx = null;
-}
-
+/* ---------------- category writes (inline chip picker) ---------------- */
 async function applyCategoryChoice(tx, category, isMove) {
-  $("picker-status").textContent = "Saving…";
+  const statusEl = document.getElementById("chip-status-" + tx.row);
+  if (statusEl) { statusEl.textContent = "Saving…"; statusEl.classList.remove("error"); }
   try {
     // One write covering F (category), G (type, unchanged), H (tag + note).
     const newTag = (tx.tag ? tx.tag + "; " : "") +
@@ -897,16 +917,18 @@ async function applyCategoryChoice(tx, category, isMove) {
     // Update local state, then re-render from the recomputed totals.
     tx.category = category;
     tx.tag = newTag;
-    closePicker();
+    pickingRow = null;
+    movingRow = null;
     renderBudget();
     renderDashboard();
   } catch (e) {
     if (e && e.code === 403) { showScreen("access-screen"); return; }
-    $("picker-status").textContent =
-      "That didn't save — check your connection and try again.";
+    if (statusEl) {
+      statusEl.textContent = "That didn't save — check your connection and try again.";
+      statusEl.classList.add("error");
+    }
   }
 }
-
 async function appendGroveTrackerItem(tx) {
   // Budget tracker items live in rows 42–61 (0-based 41..60) of state.budget.
   let targetRow = -1;
@@ -987,10 +1009,6 @@ function init() {
   });
 
   $("access-retry-btn").addEventListener("click", function () { onSignedIn(); });
-  $("picker-close").addEventListener("click", closePicker);
-  $("picker-overlay").addEventListener("click", function (e) {
-    if (e.target === $("picker-overlay")) closePicker();
-  });
   wireTabs();
 }
 
