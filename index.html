@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Hoffman Finances</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="config.js"></script>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="app-title">Hoffman Finances</div>
+  <div id="auth-area" class="auth-area"></div>
+</header>
+
+<main id="main">
+  <!-- Setup needed (no OAuth Client ID configured yet) -->
+  <section id="setup-screen" class="screen hidden">
+    <div class="card center-card">
+      <h1>Setup needed</h1>
+      <p>This site signs you in with Google and reads the Hoffman Family
+         Finances sheet directly. Before it can work, a Google OAuth Client ID
+         has to be pasted into <code>config.js</code>.</p>
+      <p>It's a one-time, ~10 minute job in the Google Cloud Console:</p>
+      <ol class="setup-steps">
+        <li>Create a project and enable the <strong>Google Sheets API</strong>.</li>
+        <li>Configure the OAuth consent screen (External, app name
+            &ldquo;Hoffman Finances&rdquo;).</li>
+        <li>Create an <strong>OAuth Client ID (Web application)</strong> and add
+            this site's URL (and <code>http://localhost:8000</code> for testing)
+            as authorized JavaScript origins.</li>
+        <li>Paste the Client ID into <code>config.js</code> and reload.</li>
+      </ol>
+      <p class="muted">Full step-by-step instructions are in the README.md file
+         in this folder. No secrets are involved — the Client ID is a public
+         identifier, and the sheet's own sharing settings control who can see
+         or change anything.</p>
+    </div>
+  </section>
+
+  <!-- Sign in -->
+  <section id="signin-screen" class="screen hidden">
+    <div class="card center-card">
+      <h1>Welcome</h1>
+      <p>Sign in with the Google account the finance sheet is shared with.
+         Your data goes straight between your browser and Google — nothing is
+         stored anywhere else.</p>
+      <button id="signin-btn" class="btn btn-primary btn-big">Sign in with Google</button>
+      <p id="signin-error" class="error-text hidden"></p>
+    </div>
+  </section>
+
+  <!-- Access problem -->
+  <section id="access-screen" class="screen hidden">
+    <div class="card center-card">
+      <h1>No access to the sheet</h1>
+      <p>Your Google account doesn't have access to the finance sheet yet.
+         Caleb needs to share it with this account.</p>
+      <button id="access-retry-btn" class="btn">Try again</button>
+    </div>
+  </section>
+
+  <!-- Loading -->
+  <section id="loading-screen" class="screen hidden">
+    <div class="card center-card">
+      <p class="muted">Loading your finances…</p>
+    </div>
+  </section>
+
+  <!-- App -->
+  <section id="app-screen" class="screen hidden">
+    <nav class="tab-bar" id="tab-bar">
+      <button class="tab-btn active" data-view="dashboard">Dashboard</button>
+      <button class="tab-btn" data-view="budget">Budget</button>
+      <button class="tab-btn" data-view="cards">Cards</button>
+      <button class="tab-btn" data-view="report">Report</button>
+    </nav>
+
+    <div id="view-dashboard" class="view"></div>
+    <div id="view-budget" class="view hidden"></div>
+    <div id="view-cards" class="view hidden"></div>
+    <div id="view-report" class="view hidden"></div>
+
+    <p class="footnote">Totals refresh from the bank every morning.</p>
+  </section>
+</main>
+
+<!-- Category picker modal -->
+<div id="picker-overlay" class="overlay hidden">
+  <div class="picker-sheet">
+    <div class="picker-header">
+      <span id="picker-title">Pick a category</span>
+      <button id="picker-close" class="btn btn-small">Cancel</button>
+    </div>
+    <div id="picker-context" class="picker-context"></div>
+    <div id="picker-list" class="picker-list"></div>
+    <p id="picker-status" class="picker-status"></p>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
