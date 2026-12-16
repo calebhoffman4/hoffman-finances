@@ -7,6 +7,6 @@
 //
 // See README.md for the one-time setup steps to create this Client ID.
 window.FINANCE_CONFIG = {
-  clientId: "PASTE_GOOGLE_OAUTH_CLIENT_ID",
+  clientId: "833262393415-2ts8t0050srh35u1la3r68pkcfuk26b5.apps.googleusercontent.com",
   spreadsheetId: "1bJUfoHEe2QjE7dOOLQsaSDOvtQsahAaapn8ANnPXG5g"
 };
