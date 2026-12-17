@@ -479,7 +479,9 @@ main {
 }
 .cc-lines .lbl { color: var(--dim); font-weight: 600; }
 .cc-lines .val { font-weight: 700; text-align: right; }
-.closed-line { color: var(--dim); font-size: 0.875rem; font-weight: 600; margin: 6px 0; }
+.closed-card { padding: 20px; }
+.closed-card .cc-name { font-size: 1.125rem; }
+.closed-card .cc-sub { font-size: 0.95rem; margin-top: 2px; }
 
 /* ---------- report ---------- */
 .report-table {

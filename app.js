@@ -52,7 +52,7 @@ const state = {
   monthLabel: "",  // e.g. "December 2026"
   monthKey: "",    // e.g. "2026-12"
   cards: [],       // parsed open cards
-  closedCards: [], // {name, holder}
+  closedCards: [], // {name, holder, bank, status}
   totalOwedCards: 0,
   transactions: [],// parsed transaction rows (with sheet row numbers)
   reportRows: [],  // Budget archive grid rows 65+
@@ -400,10 +400,16 @@ function parseCards(rows) {
       monthsUntilFee: cell(rows, r, 11).trim()
     });
   }
-  for (let r = 16; r < rows.length; r++) { // closed cards start at row 17
+  for (let r = 17; r < rows.length; r++) { // closed cards start at row 18; row 17 is the Card/Whose/Bank/Status sub-header
     const name = cell(rows, r, 0).trim();
     if (!name) continue;
-    state.closedCards.push({ name: name, holder: cell(rows, r, 1).trim() });
+    if (name === "Card" && cell(rows, r, 1).trim() === "Whose") continue; // sub-header row, not a card
+    state.closedCards.push({
+      name: name,
+      holder: cell(rows, r, 1).trim(),
+      bank: cell(rows, r, 2).trim(),
+      status: cell(rows, r, 3).trim()
+    });
   }
 }
 
@@ -683,10 +689,14 @@ function renderCards() {
 
   if (state.closedCards.length) {
     html += '<div class="section-head"><h3 class="section-title">Closed</h3></div>';
+    html += '<div class="cards-grid closed-grid">';
     state.closedCards.forEach(function (c) {
-      html += '<p class="closed-line">' + esc(c.name) +
-        (c.holder ? " · " + esc(c.holder) : "") + " — closed</p>";
+      html += '<div class="card credit-card closed-card"><div class="cc-top"><div>' +
+        '<div class="cc-name">' + esc(c.name) + "</div>" +
+        '<div class="cc-sub">' + esc([c.holder, c.bank].filter(Boolean).join(" · ")) + "</div></div>" +
+        '<span class="pill dim">Closed</span></div></div>';
     });
+    html += "</div>";
   }
 
   $("view-cards").innerHTML = html;
