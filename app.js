@@ -170,6 +170,44 @@ function isPlaceholderClientId() {
     CONFIG.clientId.trim() === "";
 }
 
+/* The token is kept in localStorage so reopening the home-screen app
+   doesn't demand a fresh sign-in while the token is still good
+   (Google caps these tokens at about an hour). */
+const TOKEN_KEY = "hf_access_token";
+const TOKEN_EXP_KEY = "hf_token_expires";
+const EMAIL_KEY = "hf_user_email";
+
+function persistToken() {
+  try {
+    localStorage.setItem(TOKEN_KEY, accessToken || "");
+    localStorage.setItem(TOKEN_EXP_KEY, String(tokenExpiresAt || 0));
+    if (userEmail) localStorage.setItem(EMAIL_KEY, userEmail);
+  } catch (e) { /* storage unavailable; sign-in just won't persist */ }
+}
+
+function clearStoredToken() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_EXP_KEY);
+    localStorage.removeItem(EMAIL_KEY);
+  } catch (e) { /* ignore */ }
+}
+
+function restoreStoredToken() {
+  try {
+    const tok = localStorage.getItem(TOKEN_KEY);
+    const exp = parseInt(localStorage.getItem(TOKEN_EXP_KEY) || "0", 10);
+    if (tok && exp && Date.now() < exp - 60000) {
+      accessToken = tok;
+      tokenExpiresAt = exp;
+      userEmail = localStorage.getItem(EMAIL_KEY) || "";
+      firstSignIn = false;
+      return true;
+    }
+  } catch (e) { /* ignore */ }
+  return false;
+}
+
 function requestToken(promptMode) {
   return new Promise(function (resolve, reject) {
     if (!tokenClient) { reject(new Error("Sign-in is not ready yet.")); return; }
@@ -177,6 +215,7 @@ function requestToken(promptMode) {
       if (resp && resp.access_token) {
         accessToken = resp.access_token;
         tokenExpiresAt = Date.now() + (resp.expires_in ? resp.expires_in * 1000 : 3600000);
+        persistToken();
         resolve(accessToken);
       } else {
         reject(new Error((resp && resp.error) || "Sign-in was cancelled."));
@@ -200,6 +239,7 @@ async function fetchUserEmail() {
     if (resp.ok) {
       const info = await resp.json();
       userEmail = info.email || "";
+      persistToken();
     }
   } catch (e) { /* email display is best-effort */ }
   renderAuthArea();
@@ -225,6 +265,7 @@ function signOut() {
   tokenExpiresAt = 0;
   userEmail = "";
   firstSignIn = true;
+  clearStoredToken();
   renderAuthArea();
   showScreen("signin-screen");
 }
@@ -242,6 +283,7 @@ async function apiFetch(url, options, retried) {
     // Token expired or was revoked: get a fresh one silently and retry once.
     accessToken = null;
     tokenExpiresAt = 0;
+    clearStoredToken();
     await requestToken("");
     return apiFetch(url, options, true);
   }
@@ -977,12 +1019,39 @@ async function onSignedIn() {
   }
 }
 
+/* On open: reuse the stored token if it's still good; otherwise try a
+   silent Google sign-in (no screens) before falling back to the button. */
+async function attemptAutoSignIn() {
+  showScreen("loading-screen");
+  if (restoreStoredToken()) {
+    try {
+      await loadAll();
+      renderAll();
+      fetchUserEmail();
+      showScreen("app-screen");
+      return;
+    } catch (e) {
+      if (e && e.code === 403) { showScreen("access-screen"); return; }
+      accessToken = null;
+      tokenExpiresAt = 0;
+      clearStoredToken();
+    }
+  }
+  try {
+    await requestToken("");
+    firstSignIn = false;
+    await onSignedIn();
+  } catch (e) {
+    showScreen("signin-screen");
+  }
+}
+
 function init() {
   if (isPlaceholderClientId()) {
     showScreen("setup-screen");
     return;
   }
-  showScreen("signin-screen");
+  showScreen("loading-screen");
 
   const waitForGis = setInterval(function () {
     if (window.google && google.accounts && google.accounts.oauth2) {
@@ -992,6 +1061,7 @@ function init() {
         scope: SCOPE,
         callback: function () {} // replaced per-request in requestToken()
       });
+      attemptAutoSignIn();
     }
   }, 100);
 
