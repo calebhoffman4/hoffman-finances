@@ -108,6 +108,14 @@ function fmtMoney(n) {
   return (neg ? "-$" : "$") + s;
 }
 
+/* Whole-dollar money for the dashboard's big figures: "$18,263". */
+function fmtMoney0(n) {
+  if (n == null || isNaN(n)) return "—";
+  const neg = n < 0;
+  const s = Math.abs(Math.round(n)).toLocaleString("en-US");
+  return (neg ? "-$" : "$") + s;
+}
+
 /* "2026-12-04" -> "Dec 4". Falls back to the raw string. */
 function fmtDate(iso) {
   if (!iso) return "";
@@ -533,91 +541,171 @@ function pieChartSVG(entries) {
   return '<svg viewBox="0 0 200 200" role="img" aria-label="Spending pie chart">' + paths + "</svg>";
 }
 
+/* Score band wording for the header pill. */
+function scoreBand(scoreNum) {
+  if (scoreNum == null || isNaN(scoreNum)) return "";
+  if (scoreNum >= 75) return "On Track";
+  if (scoreNum >= 60) return "Holding Steady";
+  return "Needs Attention";
+}
+
+/* Days remaining in the sheet's current month (state.monthKey, "YYYY-MM"). */
+function daysLeftInMonth() {
+  const m = /^(\d{4})-(\d{2})$/.exec(state.monthKey || "");
+  if (!m) return 0;
+  const y = parseInt(m[1], 10), mo = parseInt(m[2], 10);
+  const daysIn = new Date(y, mo, 0).getDate();
+  const now = new Date();
+  if (now.getFullYear() === y && now.getMonth() + 1 === mo) return daysIn - now.getDate();
+  if (y * 100 + mo > now.getFullYear() * 100 + (now.getMonth() + 1)) return daysIn;
+  return 0;
+}
+
+/* Bar fill tone for a spent-vs-target ratio: accent at/under target,
+   amber up to ~115%, red above. */
+function ndTone(ratio) {
+  if (ratio > 1.15) return " red";
+  if (ratio > 1) return " amber";
+  return "";
+}
+
 function renderDashboard() {
   const rows = state.dashboard;
   const subtitle = cell(rows, 1, 0);
-  const scoreLabel = cell(rows, 3, 0) || (state.monthLabel + " score");
   const score = cell(rows, 4, 0).trim();
+  const scoreNum = parseMoney(score);
   const scoreNote = cell(rows, 7, 0);
-  const groveLine = cell(rows, 29, 0);
   const flag = cell(rows, 31, 0).trim();
 
-  let html = "";
+  const income = budgetFigure(4);        // Budget row 5: regular income
+  const extra = budgetFigure(5);         // Budget row 6: extra money
+  const totalSpent = budgetFigure(32);   // Budget row 33: total money out
+  const totalBudgeted = parseMoney(cell(state.budget, 32, 1)); // Budget B33
+  const groveTotal = parseMoney(cell(state.budget, 40, 2)) || 0; // Budget C41
 
-  // Score hero — sits on the page background, like the app.
-  html += '<div class="score-hero">' +
-    '<div class="score-label">' + esc(scoreLabel) + "</div>" +
-    '<div class="score-number">' + esc(score || "—") + "</div>" +
-    (scoreNote ? '<div class="score-note">' + esc(scoreNote) + "</div>" : "") +
-    (subtitle ? '<div class="score-asof">' + esc(subtitle) + "</div>" : "") +
-    "</div>";
+  const monthName = (state.monthLabel || "").split(" ")[0];
+  const band = scoreBand(scoreNum);
+  const daysLeft = daysLeftInMonth();
 
-  html += '<div class="pill-strip">Cards: ' + esc(fmtMoney(state.totalOwedCards)) + " owed</div>";
+  let html = '<div class="nd-wrap">';
 
-  // Spending breakdown, rows 12–20 (0-based 11..19): pie + legend, no bars.
-  const bdEntries = [];
-  for (let r = 11; r <= 19; r++) {
-    const cat = cell(rows, r, 0).trim();
-    if (!cat) continue;
-    bdEntries.push({
-      cat: cat,
-      spent: parseMoney(cell(rows, r, 1)) || 0,
-      share: parsePercent(cell(rows, r, 2)),
-    });
-  }
-  if (bdEntries.length) {
-    const pie = pieChartSVG(bdEntries);
-    const bdTotal = bdEntries.reduce((s, e) => s + Math.max(0, e.spent), 0);
-    let legend = "";
-    bdEntries.forEach((e, i) => {
-      const color = e.cat === "Other" ? PIE_OTHER : PIE_COLORS[i % PIE_COLORS.length];
-      legend += '<div class="legend-row"><span class="dot" style="background:' + color + '"></span>' +
-        '<span class="cat">' + esc(e.cat) + '</span>' +
-        (e.share ? '<span class="share">' + esc(String(Math.round(e.share))) + "%</span>" : "") +
-        '<span class="amt">' + esc(fmtMoney(e.spent)) + "</span></div>";
-    });
-    html += '<div class="section-head"><h3 class="section-title">Spending by category</h3>' +
-      '<p class="section-sub">Where this month\'s money went</p></div>' +
-      '<div class="card">' +
-      (pie ? '<div class="pie-wrap">' + pie + "</div>" : "") +
-      (bdTotal > 0 ? '<div class="pie-caption">' + esc(fmtMoney(bdTotal)) + " spent so far this month</div>" : "") +
-      legend + "</div>";
-  }
+  // 1. Header: month name + score pill.
+  html += '<div class="nd-head"><span class="nd-month">' + esc(monthName) + "</span>" +
+    '<span class="nd-pill">' + (score ? "Score " + esc(score) : "Score —") +
+    (band ? " · " + esc(band) : "") + "</span></div>";
+  if (scoreNote) html += '<div class="nd-note">' + esc(scoreNote) + "</div>";
+  if (subtitle) html += '<div class="nd-note">' + esc(subtitle) + "</div>";
 
-  // Coming up, rows 24–28 (0-based 23..27).
-  let coming = "";
+  // 2. Hero: Spending.
+  const spendRatio = totalBudgeted > 0 ? totalSpent / totalBudgeted : 0;
+  html += '<div class="nd-card">' +
+    '<div class="nd-row"><span class="nd-ico">👛</span>' +
+    '<span class="nd-pill gray">' + daysLeft + (daysLeft === 1 ? " day" : " days") + " left</span></div>" +
+    '<div class="nd-lbl">Spending</div>' +
+    '<div class="nd-big">' + esc(fmtMoney0(totalSpent)) + " <small>spent</small></div>" +
+    '<div class="nd-bar"><i class="' + ndTone(spendRatio).trim() + '" style="width:' +
+    Math.max(0, Math.min(100, spendRatio * 100)) + '%"></i></div>' +
+    '<div class="nd-caps"><span><b>' + esc(fmtMoney0(totalSpent)) + "</b> spent</span><span>" +
+    esc(fmtMoney0(totalBudgeted)) + " budgeted</span></div></div>";
+
+  // Coming up items, rows 24–28 (0-based 23..27) — feeds the Bills card.
+  const comingItems = [];
   for (let r = 23; r <= 27; r++) {
     const what = cell(rows, r, 0).trim();
     if (!what) continue;
-    const due = cell(rows, r, 1).trim();
-    const amt = parseMoney(cell(rows, r, 2));
-    coming += '<li><span class="cu-date">' + esc(fmtDueDate(due)) + '</span>' +
-      '<span class="cu-what">' + esc(what) + '</span>' +
-      '<span class="amt">' + esc(fmtMoney(amt)) + "</span></li>";
+    comingItems.push({
+      what: what,
+      due: cell(rows, r, 1).trim(),
+      amt: parseMoney(cell(rows, r, 2)) || 0
+    });
   }
-  if (coming) {
-    html += '<div class="section-head"><h3 class="section-title">Coming up in the next 30 days</h3></div>' +
-      '<div class="card list-card"><ul class="simple-list">' + coming + "</ul></div>";
+  const billsTotal = comingItems.reduce((s, e) => s + e.amt, 0);
+  let nextDue = "";
+  comingItems.forEach(function (e) {
+    if (e.due && (!nextDue || e.due < nextDue)) nextDue = e.due;
+  });
+
+  // 3. Duo: Bills coming up / Earnings (extra money stays a separate caption).
+  html += '<div class="nd-duo">' +
+    '<div class="nd-card"><div class="nd-ico">🧾</div>' +
+    '<div class="nd-lbl">Bills coming up</div>' +
+    '<div class="nd-big sm">' + esc(fmtMoney0(billsTotal)) + " <small>to pay</small></div>" +
+    '<div class="nd-caps"><span>' + comingItems.length +
+    (comingItems.length === 1 ? " payment" : " payments") + "</span><span>" +
+    (nextDue ? "next " + esc(fmtDate(nextDue)) : "") + "</span></div></div>" +
+    '<div class="nd-card"><div class="nd-ico">💰</div>' +
+    '<div class="nd-lbl">Earnings</div>' +
+    '<div class="nd-big sm">' + esc(fmtMoney0(income)) + " <small>in</small></div>" +
+    '<div class="nd-caps"><span>regular income</span><span>+' + esc(fmtMoney0(extra)) +
+    " extra</span></div></div></div>";
+
+  // 4. Savings target: Savings + Roth IRA, spent vs combined target.
+  const sav = state.budgetCats["Savings"] || { budget: null, spent: 0 };
+  const roth = state.budgetCats["Roth IRA"] || { budget: null, spent: 0 };
+  const setAside = (sav.spent || 0) + (roth.spent || 0);
+  const saveTarget = (sav.budget || 0) + (roth.budget || 0);
+  if (saveTarget > 0) {
+    const scale = Math.max(saveTarget, setAside, 1);
+    const tgtPct = Math.round((saveTarget / scale) * 100);
+    const actPct = Math.round((setAside / scale) * 100);
+    html += '<div class="nd-sec">SAVINGS TARGET</div>' +
+      '<div class="nd-card"><div class="nd-savewrap"><div>' +
+      '<div class="nd-ico">🐷</div>' +
+      '<div class="nd-lbl">Set aside</div>' +
+      '<div class="nd-big" style="margin-bottom:2px">' + esc(fmtMoney0(setAside)) + "</div>" +
+      '<div class="nd-lbl" style="margin-top:0">Of ' + esc(fmtMoney0(saveTarget)) + " target</div>" +
+      "</div><div>" +
+      (setAside >= saveTarget
+        ? '<div style="text-align:right;margin-bottom:10px"><span class="nd-pill">Super Saver</span></div>'
+        : "") +
+      '<div class="nd-chart"><div class="nd-col tgt" style="height:' + Math.max(8, tgtPct) +
+      '%"><div class="nd-dl"></div></div>' +
+      '<div class="nd-col full" style="height:' + Math.max(8, actPct) + '%"></div></div>' +
+      "</div></div></div>";
   }
 
-  // Grove line as a pill strip.
-  if (groveLine) {
-    html += '<div class="pill-strip">' + esc(groveLine) + "</div>";
+  // 5. Categories: one slim row per category with a target (sheet order).
+  let catRows = "";
+  Object.keys(state.budgetCats).forEach(function (name) {
+    if (name === "Christmas" || name === "Uncategorized" || name === RENT_OFFSET_NAME) return;
+    const info = state.budgetCats[name];
+    if (info.budget == null || !(info.budget > 0)) return;
+    const spent = info.spent || 0;
+    const ratio = spent / info.budget;
+    catRows += '<div class="nd-cat"><span class="nd-catnm">' + esc(name) + "</span>" +
+      '<div class="nd-bar"><i class="' + ndTone(ratio).trim() + '" style="width:' +
+      Math.max(0, Math.min(100, ratio * 100)) + '%"></i></div>' +
+      '<span class="nd-catamt"><b>' + esc(fmtMoney0(spent)) + "</b> / " + esc(fmtMoney0(info.budget)) +
+      (spent > info.budget ? ' <span class="nd-over">over by ' + esc(fmtMoney0(spent - info.budget)) + "</span>" : "") +
+      "</span></div>";
+  });
+  if (catRows) {
+    html += '<div class="nd-sec">CATEGORIES</div>' +
+      '<div class="nd-card nd-catcard">' + catRows + "</div>";
   }
 
-  // Suggestions: flag as a warning panel, tips as their own cards.
+  // 6. Duo: Cards owed / Grove owes you.
+  html += '<div class="nd-duo">' +
+    '<div class="nd-card"><div class="nd-lbl" style="margin-top:0">Cards owed</div>' +
+    '<div class="nd-big sm" style="margin-bottom:2px">' + esc(fmtMoney0(state.totalOwedCards)) + "</div>" +
+    '<div class="nd-lbl" style="margin-top:0">on all open cards</div></div>' +
+    '<div class="nd-card"><div class="nd-lbl" style="margin-top:0">Grove owes you</div>' +
+    '<div class="nd-big sm" style="margin-bottom:2px">' + esc(fmtMoney0(groveTotal)) + "</div>" +
+    '<div class="nd-lbl" style="margin-top:0">reimbursements open</div></div></div>';
+
+  // Suggestions (kept from the sheet, restyled): flag first, then tips.
   let suggCards = "";
   for (let r = 32; r <= 36; r++) {
     const s = cell(rows, r, 0).trim();
-    if (s) suggCards += '<div class="card sugg-card">' + esc(s) + "</div>";
+    if (s) suggCards += '<div class="nd-card nd-sugg">' + esc(s) + "</div>";
   }
   if (flag || suggCards) {
-    html += '<div class="section-head"><h3 class="section-title">Suggestions for you</h3></div>';
-    if (flag) html += '<div class="warn-panel">' + esc(flag) + "</div>";
+    html += '<div class="nd-sec">SUGGESTIONS FOR YOU</div>';
+    if (flag) html += '<div class="nd-card nd-flag">' + esc(flag) + "</div>";
     html += suggCards;
   }
 
-  // Big one-off purchases, rows 41–46 (0-based 40..45).
+  // Big one-off purchases, rows 41–46 (0-based 40..45), restyled list card.
   let big = "";
   for (let r = 40; r <= 45; r++) {
     const what = cell(rows, r, 0).trim();
@@ -631,26 +719,11 @@ function renderDashboard() {
       '<span class="big-amt">' + esc(fmtMoney(amt)) + "</span></li>";
   }
   if (big) {
-    html += '<div class="section-head"><h3 class="section-title">Big one-off purchases ($200 and up)</h3></div>' +
-      '<div class="card list-card"><ul class="simple-list">' + big + "</ul></div>";
+    html += '<div class="nd-sec">BIG ONE-OFF PURCHASES ($200 AND UP)</div>' +
+      '<div class="nd-card nd-listcard"><ul class="simple-list">' + big + "</ul></div>";
   }
 
-  // Over budget, rows 50–54 (0-based 49..53): red panel, like the app.
-  let over = "";
-  for (let r = 49; r <= 53; r++) {
-    const what = cell(rows, r, 0).trim();
-    if (!what) continue;
-    const amt = parseMoney(cell(rows, r, 1));
-    over += '<div class="over-row"><span class="over-name">' + esc(what) + '</span>' +
-      '<span class="over-amt">' + esc(fmtMoney(amt)) + " over</span></div>";
-  }
-  html += '<div class="section-head"><h3 class="section-title">Over budget this month</h3></div>';
-  if (over) {
-    html += '<div class="bad-panel">' + over + "</div>";
-  } else {
-    html += '<div class="good-panel">Nothing over budget. Nicely done.</div>';
-  }
-
+  html += "</div>";
   $("view-dashboard").innerHTML = html;
 }
 
