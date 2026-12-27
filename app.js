@@ -571,21 +571,39 @@ function ndTone(ratio) {
 
 function renderDashboard() {
   const rows = state.dashboard;
-  const subtitle = cell(rows, 1, 0);
   const score = cell(rows, 4, 0).trim();
   const scoreNum = parseMoney(score);
-  const scoreNote = cell(rows, 7, 0);
-  const flag = cell(rows, 31, 0).trim();
 
-  const income = budgetFigure(4);        // Budget row 5: regular income
-  const extra = budgetFigure(5);         // Budget row 6: extra money
-  const totalSpent = budgetFigure(32);   // Budget row 33: total money out
-  const totalBudgeted = parseMoney(cell(state.budget, 32, 1)); // Budget B33
-  const groveTotal = parseMoney(cell(state.budget, 40, 2)) || 0; // Budget C41
+  const income = budgetFigure(4);        // Budget row 5: regular income only
+  const totalOut = budgetFigure(32);     // Budget row 33: total money out
 
   const monthName = (state.monthLabel || "").split(" ")[0];
   const band = scoreBand(scoreNum);
   const daysLeft = daysLeftInMonth();
+
+  /* Account balances: the labeled block the daily refresh maintains at the
+     bottom of the Dashboard tab — a label row, a header row, then one row
+     per account (Account | Ends | Balance | As of). */
+  const balances = [];
+  for (let r = 0; r < rows.length; r++) {
+    if (cell(rows, r, 0).indexOf("Account balances") === -1) continue;
+    for (let i = r + 1; i < rows.length; i++) {
+      const name = cell(rows, i, 0).trim();
+      if (!name) break;
+      if (name === "Account") continue; // header row
+      balances.push({
+        name: name,
+        ends: cell(rows, i, 1).trim(),
+        balance: parseMoney(cell(rows, i, 2)),
+        asOf: cell(rows, i, 3).trim()
+      });
+    }
+    break;
+  }
+  const checking = balances.find(function (b) { return /checking/i.test(b.name); }) || null;
+  const savingsAccts = balances.filter(function (b) { return b !== checking; });
+  const balAsOf = (checking && checking.asOf) ||
+    (savingsAccts.length ? savingsAccts[0].asOf : "");
 
   let html = '<div class="nd-wrap">';
 
@@ -593,135 +611,35 @@ function renderDashboard() {
   html += '<div class="nd-head"><span class="nd-month">' + esc(monthName) + "</span>" +
     '<span class="nd-pill">' + (score ? "Score " + esc(score) : "Score —") +
     (band ? " · " + esc(band) : "") + "</span></div>";
-  if (scoreNote) html += '<div class="nd-note">' + esc(scoreNote) + "</div>";
-  if (subtitle) html += '<div class="nd-note">' + esc(subtitle) + "</div>";
 
-  // 2. Hero: Spending.
-  const spendRatio = totalBudgeted > 0 ? totalSpent / totalBudgeted : 0;
-  html += '<div class="nd-card">' +
-    '<div class="nd-row"><span class="nd-ico">👛</span>' +
+  // 2. Accounts: checking balance big, then one row per savings account.
+  html += '<div class="nd-sec">ACCOUNTS</div><div class="nd-card">' +
+    '<div class="nd-lbl" style="margin-top:0">' +
+    (checking ? esc(checking.name) + (checking.ends ? " · ends " + esc(checking.ends) : "")
+              : "Checking") + "</div>" +
+    '<div class="nd-big" style="margin-bottom:4px">' +
+    (checking ? esc(fmtMoney(checking.balance)) : "—") + "</div>";
+  savingsAccts.forEach(function (b) {
+    html += '<div class="nd-acctrow"><span class="nd-acctnm">' + esc(b.name) +
+      (b.ends ? ' <span class="nd-acctends">ends ' + esc(b.ends) + "</span>" : "") +
+      '</span><span class="nd-acctamt">' + esc(fmtMoney(b.balance)) + "</span></div>";
+  });
+  if (balAsOf) {
+    html += '<div class="nd-caps"><span>Balances as of ' + esc(fmtDate(balAsOf)) + "</span></div>";
+  }
+  html += "</div>";
+
+  // 3. This month: money in (regular income only) and money out, days left.
+  html += '<div class="nd-sec">THIS MONTH</div><div class="nd-card">' +
+    '<div class="nd-row"><span class="nd-ico">📅</span>' +
     '<span class="nd-pill gray">' + daysLeft + (daysLeft === 1 ? " day" : " days") + " left</span></div>" +
-    '<div class="nd-lbl">Spending</div>' +
-    '<div class="nd-big">' + esc(fmtMoney0(totalSpent)) + " <small>spent</small></div>" +
-    '<div class="nd-bar"><i class="' + ndTone(spendRatio).trim() + '" style="width:' +
-    Math.max(0, Math.min(100, spendRatio * 100)) + '%"></i></div>' +
-    '<div class="nd-caps"><span><b>' + esc(fmtMoney0(totalSpent)) + "</b> spent</span><span>" +
-    esc(fmtMoney0(totalBudgeted)) + " budgeted</span></div></div>";
-
-  // Coming up items, rows 24–28 (0-based 23..27) — feeds the Bills card.
-  const comingItems = [];
-  for (let r = 23; r <= 27; r++) {
-    const what = cell(rows, r, 0).trim();
-    if (!what) continue;
-    comingItems.push({
-      what: what,
-      due: cell(rows, r, 1).trim(),
-      amt: parseMoney(cell(rows, r, 2)) || 0
-    });
-  }
-  const billsTotal = comingItems.reduce((s, e) => s + e.amt, 0);
-  let nextDue = "";
-  comingItems.forEach(function (e) {
-    if (e.due && (!nextDue || e.due < nextDue)) nextDue = e.due;
-  });
-
-  // 3. Duo: Bills coming up / Earnings (extra money stays a separate caption).
-  html += '<div class="nd-duo">' +
-    '<div class="nd-card"><div class="nd-ico">🧾</div>' +
-    '<div class="nd-lbl">Bills coming up</div>' +
-    '<div class="nd-big sm">' + esc(fmtMoney0(billsTotal)) + " <small>to pay</small></div>" +
-    '<div class="nd-caps"><span>' + comingItems.length +
-    (comingItems.length === 1 ? " payment" : " payments") + "</span><span>" +
-    (nextDue ? "next " + esc(fmtDate(nextDue)) : "") + "</span></div></div>" +
-    '<div class="nd-card"><div class="nd-ico">💰</div>' +
-    '<div class="nd-lbl">Earnings</div>' +
-    '<div class="nd-big sm">' + esc(fmtMoney0(income)) + " <small>in</small></div>" +
-    '<div class="nd-caps"><span>regular income</span><span>+' + esc(fmtMoney0(extra)) +
-    " extra</span></div></div></div>";
-
-  // 4. Savings target: Savings + Roth IRA, spent vs combined target.
-  const sav = state.budgetCats["Savings"] || { budget: null, spent: 0 };
-  const roth = state.budgetCats["Roth IRA"] || { budget: null, spent: 0 };
-  const setAside = (sav.spent || 0) + (roth.spent || 0);
-  const saveTarget = (sav.budget || 0) + (roth.budget || 0);
-  if (saveTarget > 0) {
-    const scale = Math.max(saveTarget, setAside, 1);
-    const tgtPct = Math.round((saveTarget / scale) * 100);
-    const actPct = Math.round((setAside / scale) * 100);
-    html += '<div class="nd-sec">SAVINGS TARGET</div>' +
-      '<div class="nd-card"><div class="nd-savewrap"><div>' +
-      '<div class="nd-ico">🐷</div>' +
-      '<div class="nd-lbl">Set aside</div>' +
-      '<div class="nd-big" style="margin-bottom:2px">' + esc(fmtMoney0(setAside)) + "</div>" +
-      '<div class="nd-lbl" style="margin-top:0">Of ' + esc(fmtMoney0(saveTarget)) + " target</div>" +
-      "</div><div>" +
-      (setAside >= saveTarget
-        ? '<div style="text-align:right;margin-bottom:10px"><span class="nd-pill">Super Saver</span></div>'
-        : "") +
-      '<div class="nd-chart"><div class="nd-col tgt" style="height:' + Math.max(8, tgtPct) +
-      '%"><div class="nd-dl"></div></div>' +
-      '<div class="nd-col full" style="height:' + Math.max(8, actPct) + '%"></div></div>' +
-      "</div></div></div>";
-  }
-
-  // 5. Categories: one slim row per category with a target (sheet order).
-  let catRows = "";
-  Object.keys(state.budgetCats).forEach(function (name) {
-    if (name === "Christmas" || name === "Uncategorized" || name === RENT_OFFSET_NAME) return;
-    const info = state.budgetCats[name];
-    if (info.budget == null || !(info.budget > 0)) return;
-    const spent = info.spent || 0;
-    const ratio = spent / info.budget;
-    catRows += '<div class="nd-cat"><span class="nd-catnm">' + esc(name) + "</span>" +
-      '<div class="nd-bar"><i class="' + ndTone(ratio).trim() + '" style="width:' +
-      Math.max(0, Math.min(100, ratio * 100)) + '%"></i></div>' +
-      '<span class="nd-catamt"><b>' + esc(fmtMoney0(spent)) + "</b> / " + esc(fmtMoney0(info.budget)) +
-      (spent > info.budget ? ' <span class="nd-over">over by ' + esc(fmtMoney0(spent - info.budget)) + "</span>" : "") +
-      "</span></div>";
-  });
-  if (catRows) {
-    html += '<div class="nd-sec">CATEGORIES</div>' +
-      '<div class="nd-card nd-catcard">' + catRows + "</div>";
-  }
-
-  // 6. Duo: Cards owed / Grove owes you.
-  html += '<div class="nd-duo">' +
-    '<div class="nd-card"><div class="nd-lbl" style="margin-top:0">Cards owed</div>' +
-    '<div class="nd-big sm" style="margin-bottom:2px">' + esc(fmtMoney0(state.totalOwedCards)) + "</div>" +
-    '<div class="nd-lbl" style="margin-top:0">on all open cards</div></div>' +
-    '<div class="nd-card"><div class="nd-lbl" style="margin-top:0">Grove owes you</div>' +
-    '<div class="nd-big sm" style="margin-bottom:2px">' + esc(fmtMoney0(groveTotal)) + "</div>" +
-    '<div class="nd-lbl" style="margin-top:0">reimbursements open</div></div></div>';
-
-  // Suggestions (kept from the sheet, restyled): flag first, then tips.
-  let suggCards = "";
-  for (let r = 32; r <= 36; r++) {
-    const s = cell(rows, r, 0).trim();
-    if (s) suggCards += '<div class="nd-card nd-sugg">' + esc(s) + "</div>";
-  }
-  if (flag || suggCards) {
-    html += '<div class="nd-sec">SUGGESTIONS FOR YOU</div>';
-    if (flag) html += '<div class="nd-card nd-flag">' + esc(flag) + "</div>";
-    html += suggCards;
-  }
-
-  // Big one-off purchases, rows 41–46 (0-based 40..45), restyled list card.
-  let big = "";
-  for (let r = 40; r <= 45; r++) {
-    const what = cell(rows, r, 0).trim();
-    if (!what) continue;
-    const when = cell(rows, r, 1).trim();
-    const amt = parseMoney(cell(rows, r, 2));
-    const cat = cell(rows, r, 3).trim();
-    big += '<li><span class="big-main"><span class="big-name">' + esc(what) + "</span>" +
-      '<span class="big-date">' + (cat ? " · " : "") + esc(cat) +
-      (when ? " · " + esc(fmtDate(when)) : "") + '</span></span>' +
-      '<span class="big-amt">' + esc(fmtMoney(amt)) + "</span></li>";
-  }
-  if (big) {
-    html += '<div class="nd-sec">BIG ONE-OFF PURCHASES ($200 AND UP)</div>' +
-      '<div class="nd-card nd-listcard"><ul class="simple-list">' + big + "</ul></div>";
-  }
+    '<div class="nd-flow"><div>' +
+    '<div class="nd-lbl">Money in</div>' +
+    '<div class="nd-big sm" style="margin-bottom:0">' + esc(fmtMoney0(income)) + "</div>" +
+    '<div class="nd-lbl" style="margin-top:2px">regular income</div></div><div>' +
+    '<div class="nd-lbl">Money out</div>' +
+    '<div class="nd-big sm" style="margin-bottom:0">' + esc(fmtMoney0(totalOut)) + "</div>" +
+    "</div></div></div>";
 
   html += "</div>";
   $("view-dashboard").innerHTML = html;
